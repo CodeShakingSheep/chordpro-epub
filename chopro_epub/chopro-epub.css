@@ -49,3 +49,7 @@
 .songline, .text, .verse {
     /* Purposedly left empty */
 }
+
+img {
+    max-width: 100%;
+}

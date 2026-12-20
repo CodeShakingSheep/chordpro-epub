@@ -25,9 +25,11 @@ import logging
 from enum import Enum
 
 import pyparsing as pp
+import html
+import shlex
 
 
-def chordpro2html(song: str, wrap_chords: bool = True) -> str:
+def chordpro2html(song: str, wrap_chords: bool = True, image_handler=None) -> str:
     """Converts a ChordPro file to HTML
 
     Args:
@@ -46,6 +48,35 @@ def chordpro2html(song: str, wrap_chords: bool = True) -> str:
     text_buffer = ""
 
     # pyparsing parse-action handler
+
+    def handle_image_directive(t):
+        try:
+            parts = shlex.split(t[1].strip())
+            attrs = {}
+
+            for part in parts:
+                key, separator, value = part.partition("=")
+                if separator:
+                    attrs[key.lower()] = value
+
+            if not attrs.get("src"):
+                logging.warning("Image directive without src attribute")
+                return ""
+
+            if image_handler:
+                return image_handler(attrs)
+
+            # Fallback when no image handler is provided
+            allowed = ("src", "height", "width", "alt")
+            rendered = " ".join(
+                f'{key}="{html.escape(attrs[key], quote=True)}"'
+                for key in allowed if key in attrs
+            )
+            return f"<img {rendered} />"
+
+        except ValueError as error:
+            logging.warning(f"Could not parse image directive: {error}")
+            return ""
 
     def div(cls, content):
         return f'<div class="{cls}">{content}</div>'
@@ -169,8 +200,14 @@ def chordpro2html(song: str, wrap_chords: bool = True) -> str:
     cmd = pp.oneOf("start_of_chorus soc end_of_chorus eoc start_of_tab sot end_of_tab eot")
     env_directive = pp.Suppress("{") + cmd + pp.Suppress("}")
     env_directive.setParseAction(handle_env_directive)
+    image_directive = (
+        pp.Suppress("{")
+        + pp.Keyword("image")
+        + pp.SkipTo("}")
+    )
+    image_directive.setParseAction(handle_image_directive)
 
-    directives = meta_directive | form_directive | env_directive
+    directives = meta_directive | form_directive | env_directive | image_directive
 
     # pyparsing grammar definition: chordlines
 
