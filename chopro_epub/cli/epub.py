@@ -86,7 +86,7 @@ def main(
 
     # Parse chordpro files and fill the epub structure
     for f in song_list.open():
-        file_name = Path(f.strip())
+        file_name = (song_list.parent / f.strip()).resolve()
         if not file_name.exists():
             logging.error(f"Could not open {file_name}, skipping")
             continue
