@@ -22,7 +22,9 @@
 # SOFTWARE.
 
 import codecs
+import html
 import logging
+import mimetypes
 import sys
 from pathlib import Path
 from typing import Optional
@@ -62,6 +64,11 @@ def main(
         False, help="If True, chords within the song lyrics will be wrapped in square brackets."
     ),
     verbose: bool = False,
+    images: bool = typer.Option(
+        True,
+        "--images/--no-images",
+        help="Enable or disable image rendering in the EPUB.",
+    ),
 ):
     """Generate an EPUB songbook from a list of songs."""
     logging.basicConfig(level=logging.DEBUG if verbose else logging.INFO)
@@ -84,6 +91,7 @@ def main(
     # Read the list
     assert song_list.exists() and song_list.is_file(), "Nonexistent list file"
 
+    image_counter = 0
     # Parse chordpro files and fill the epub structure
     for f in song_list.open():
         file_name = (song_list.parent / f.strip()).resolve()
@@ -92,8 +100,66 @@ def main(
             continue
 
         logging.debug(f"Parsing {file_name}")
+
+        def add_song_image(attrs):
+            if not images:
+                return ""
+            nonlocal image_counter
+
+            image_path = Path(attrs["src"]).expanduser()
+
+            if not image_path.is_absolute():
+                image_path = file_name.parent / image_path
+
+            image_path = image_path.resolve()
+
+            if not image_path.is_file():
+                logging.error(f"Could not find image: {image_path}")
+                return ""
+
+            media_type, _ = mimetypes.guess_type(str(image_path))
+
+            if not media_type or not media_type.startswith("image/"):
+                logging.error(f"Unsupported image type: {image_path}")
+                return ""
+
+            image_counter += 1
+
+            extension = image_path.suffix.lower()
+            if not extension:
+                extension = mimetypes.guess_extension(media_type) or ".img"
+
+            epub_image_name = f"images/song_image_{image_counter}{extension}"
+
+            image_item = epub.EpubItem(
+                uid=f"song_image_{image_counter}",
+                file_name=epub_image_name,
+                media_type=media_type,
+                content=image_path.read_bytes(),
+            )
+
+            book.add_item(image_item)
+            book.spine = [
+                item for item in book.spine
+                if item != image_item.id
+            ]
+
+            image_attrs = [f'src="{epub_image_name}"']
+
+            for attr in ("height", "width", "alt"):
+                if attr in attrs:
+                    image_attrs.append(
+                        f'{attr}="{html.escape(attrs[attr], quote=True)}"'
+                    )
+
+            return f'<img {" ".join(image_attrs)} />'
+
         with codecs.open(file_name, "r", "utf-8") as file:
-            body, title, artist = chordpro2html(file.read(), wrap_chords=wrap_chords)
+            body, title, artist = chordpro2html(
+                file.read(),
+                wrap_chords=wrap_chords,
+                image_handler=add_song_image,
+            )
 
         song_title = f"{title} ({artist})"
         song_filename = f"{title}_{artist}.xhtml".translate(remove_punctuation_map)
@@ -107,8 +173,21 @@ def main(
         book.add_item(chapter)
 
     # Setup TOC
-    chapter_list = list(book.get_items())
-    book.toc = tuple(chapter_list)
+    # Get song chapters only
+    chapter_list = [
+        item
+        for item in book.get_items()
+        if isinstance(item, epub.EpubHtml) and item.id != "nav"
+    ]
+
+    # Create table of contents
+    book.toc = tuple(
+        epub.Link(item.file_name, item.title, item.id)
+        for item in chapter_list
+    )
+
+    # Create spine
+    book.spine = ["nav"] + [item.id for item in chapter_list]
 
     # Add style with default if none is specified
     if css is not None:
