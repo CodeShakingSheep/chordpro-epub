@@ -64,6 +64,11 @@ def main(
         False, help="If True, chords within the song lyrics will be wrapped in square brackets."
     ),
     verbose: bool = False,
+    images: bool = typer.Option(
+        True,
+        "--images/--no-images",
+        help="Enable or disable image rendering in the EPUB.",
+    ),
 ):
     """Generate an EPUB songbook from a list of songs."""
     logging.basicConfig(level=logging.DEBUG if verbose else logging.INFO)
@@ -97,6 +102,8 @@ def main(
         logging.debug(f"Parsing {file_name}")
 
         def add_song_image(attrs):
+            if not images:
+                return ""
             nonlocal image_counter
 
             image_path = Path(attrs["src"]).expanduser()
