@@ -52,4 +52,126 @@
 
 img {
     max-width: 100%;
+/* ChordPro strumming grids */
+
+.chordpro-grid {
+    display: block;
+    margin: 0.8em 0;
+    width: 100%;
+}
+
+.grid-table {
+    border-collapse: collapse;
+    border-spacing: 0;
+    table-layout: fixed;
+    width: 100%;
+    font-family: sans-serif;
+    font-size: 0.95em;
+}
+
+.grid-table td {
+    border: none;
+    padding: 0.1em 0;
+    text-align: center;
+    vertical-align: middle;
+    width: auto;
+}
+
+/* Beat numbers */
+
+.grid-beats td {
+    font-size: 0.85em;
+    padding-bottom: 0.15em;
+}
+
+/* Chord names */
+
+.grid-chords td {
+    height: 1.5em;
+    text-align: left;
+    font-weight: normal;
+    padding-left: 0.2em;
+}
+
+/* Strumming arrows */
+
+.grid-strumming td {
+    height: 1.6em;
+    font-size: 1.2em;
+    line-height: 1.2;
+}
+
+/* Measure separators */
+
+.grid-table .grid-measure-start {
+    position: relative;
+    padding-left: 12px;
+}
+
+.grid-table .grid-measure-start::before {
+    content: "";
+    position: absolute;
+    left: 4px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: #4169e1;
+    pointer-events: none;
+}
+
+.grid-table .grid-measure-end {
+    padding-right: 12px;
+}
+
+.grid-strumming td {
+    position: relative;
+    overflow: visible;
+}
+
+.grid-arrow {
+    display: inline-block;
+    white-space: nowrap;
+    margin: 0 1px;
+    font-size: 1em;
+    font-weight: normal;
+}
+
+/* Half-beat arrows */
+
+.grid-arrow-half {
+    position: absolute;
+    left: calc(100% - 2px);
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 2;
+}
+
+/* Ensure the grid doesn't clip half-beat arrows */
+
+.grid-table {
+    overflow: visible;
+}
+
+.grid-arrow-thick {
+    -webkit-text-stroke: 0.45px currentColor;
+    text-shadow:
+        0.3px 0 currentColor,
+        -0.3px 0 currentColor,
+        0 0.3px currentColor,
+        0 -0.3px currentColor;
+}
+
+.grid-table .grid-strumming {
+    overflow: visible;
+    white-space: nowrap;
+}
+
+.grid-table .grid-chord {
+    white-space: nowrap;
+    display: inline-block;
+}
+
+.grid-table {
+    max-width: 100%;
+    box-sizing: border-box;
 }

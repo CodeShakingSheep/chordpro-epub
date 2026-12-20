@@ -23,10 +23,240 @@
 
 import logging
 from enum import Enum
+from html.parser import HTMLParser
 
 import pyparsing as pp
 import html
 import shlex
+import re
+
+class GridHTMLParser(HTMLParser):
+    """Allow safe inline HTML in grid chord cells."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.output = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() == "span":
+            color = dict(attrs).get("color", "")
+
+            if re.fullmatch(
+                r"(?:[a-zA-Z]+|#[0-9a-fA-F]{3,8})",
+                color
+            ):
+                self.output.append(
+                    f'<span style="color:{color}">'
+                )
+            else:
+                self.output.append("<span>")
+
+        else:
+            self.output.append(
+                html.escape(self.get_starttag_text())
+            )
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "span":
+            self.output.append("</span>")
+        else:
+            self.output.append(
+                html.escape(f"</{tag}>")
+            )
+
+    def handle_data(self, data):
+        self.output.append(html.escape(data))
+
+    def handle_entityref(self, name):
+        self.output.append(f"&amp;{name};")
+
+    def get_html(self):
+        return "".join(self.output)
+
+
+def render_grid_html(value):
+    value = re.sub(
+        r'<span\s+color=["\']([^"\']+)["\']\s*>',
+        r'<span style="color: \1">',
+        value,
+        flags=re.IGNORECASE
+    )
+    return value
+
+def grid_to_html(grid: str) -> str:
+    """Convert a ChordPro grid block into beat-aligned HTML."""
+
+    shape_match = re.search(
+        r'\bshape\s*=\s*["\'](\d+)x(\d+)["\']',
+        grid
+    )
+    measure_size = int(shape_match.group(2)) if shape_match else 4
+
+    rows = []
+
+    for line in grid.splitlines():
+        line = line.strip().rstrip("\\").strip()
+        line = line.replace(r"\|", "|")
+        line = line.replace(r"\<", "<").replace(r"\>", ">")
+        line = line.replace(r"\*", "*")
+
+        if "|" not in line:
+            continue
+
+        measures = [
+            part.strip()
+            for part in line.split("|")[1:-1]
+        ]
+
+        if not measures:
+            continue
+
+        # Detect and remove the optional strumming marker.
+        is_strumming = measures[0].lower().startswith("s ")
+        if is_strumming:
+            measures[0] = measures[0][1:].strip()
+
+        measure_cells = [
+            [
+                re.sub(r"^\\?\*", "", token) if re.match(r"^\\?\*\d+$", token) else token
+                for token in re.findall(r'<span\b[^>]*>.*?</span>|\S+', measure)
+            ]
+            for measure in measures
+        ]
+
+        first_token = next(
+            (
+                cell
+                for measure in measure_cells
+                for cell in measure
+            ),
+            ""
+        )
+
+        if is_strumming:
+            row_type = "strumming"
+        elif first_token.startswith("*"):
+            row_type = "beats"
+        else:
+            row_type = "chords"
+
+        rows.append({
+            "type": row_type,
+            "measures": measure_cells
+        })
+
+    if not rows:
+        return ""
+
+    measure_count = max(
+        len(row["measures"]) for row in rows
+    )
+
+    def get_cell(row, measure, beat):
+        measures = row["measures"]
+
+        if measure >= len(measures):
+            return ""
+
+        cells = measures[measure]
+
+        if beat >= len(cells):
+            return ""
+
+        return cells[beat]
+
+    def render_strumming(value):
+        if not value or value == ".":
+            return ""
+
+        arrows = {
+            "dn": ("↓", False),
+            "d": ("↓", False),
+            "u": ("↑", False),
+            "up": ("↑", False),
+            "d+": ("↓", True),
+            "u+": ("↑", True)
+        }
+
+        parts = value.lower().split("~")
+        output = []
+
+        for index, part in enumerate(parts):
+            part = part.strip()
+
+            if part == ".":
+                continue
+
+            arrow, thick = arrows.get(
+                part,
+                (html.escape(part), False)
+            )
+
+            classes = ["grid-arrow"]
+
+            if index > 0:
+                classes.append("grid-arrow-half")
+
+            if thick:
+                classes.append("grid-arrow-thick")
+
+            output.append(
+                f'<span class="{" ".join(classes)}">'
+                f'{arrow}'
+                '</span>'
+            )
+
+        return "".join(output)
+
+    def render_cell(value, row_type):
+        value = value.strip()
+
+        if value == ".":
+            return ""
+
+        if row_type == "beats":
+            return html.escape(value.lstrip("\\*"))
+
+        if row_type == "strumming":
+            return render_strumming(value)
+
+        return f'<span class="grid-chord">{render_grid_html(value)}</span>'
+
+    output = ['<div class="chordpro-grid">']
+    output.append('<table class="grid-table">')
+
+    for row in rows:
+        row_type = row["type"]
+
+        output.append(
+            f'<tr class="grid-{row_type}">'
+        )
+
+        for measure in range(measure_count):
+            for beat in range(measure_size):
+                value = get_cell(row, measure, beat)
+                content = render_cell(value, row_type)
+
+                classes = ["grid-cell"]
+
+                if beat == 0:
+                    classes.append("grid-measure-start")
+
+                if measure == measure_count - 1 and beat == measure_size - 1:
+                    classes.append("grid-end")
+
+                output.append(
+                    f'<td class="{" ".join(classes)}">'
+                    f'{content}'
+                    '</td>'
+                )
+
+        output.append("</tr>")
+
+    output.append("</table>")
+    output.append("</div>")
+
+    return "\n".join(output)
 
 
 def chordpro2html(song: str, wrap_chords: bool = True, image_handler=None) -> str:
@@ -179,6 +409,9 @@ def chordpro2html(song: str, wrap_chords: bool = True, image_handler=None) -> st
         else:  # unhandled...
             logging.info(f"Unhandled meta directive: {t.dump()}")
 
+    def handle_grid(t):
+        return grid_to_html(t[0])
+
     # pyparsing grammar definition: directives
     pp.ParserElement.setDefaultWhitespaceChars("")
 
@@ -206,6 +439,13 @@ def chordpro2html(song: str, wrap_chords: bool = True, image_handler=None) -> st
         + pp.SkipTo("}")
     )
     image_directive.setParseAction(handle_image_directive)
+    
+    # ChordPro grid blocks.
+    grid_block = pp.Regex(
+        r"\{start_of_grid\b[^}]*\}.*?\{end_of_grid\}",
+        flags=re.DOTALL
+    )
+    grid_block.setParseAction(handle_grid)
 
     directives = meta_directive | form_directive | env_directive | image_directive
 
@@ -233,7 +473,7 @@ def chordpro2html(song: str, wrap_chords: bool = True, image_handler=None) -> st
     song_line.setParseAction(handle_song_line)
 
     markup = (
-        empty_line | song_line | directives
+        grid_block | empty_line | song_line | directives
     )  # >emptyLine< MUST be bofore >songLine< to catch emptyLine-action
 
     for result in markup.searchString(song):
