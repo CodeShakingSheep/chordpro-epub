@@ -233,8 +233,7 @@ def main(
 
     # Spine: cover first, followed by songs
     book.spine = (
-        ["nav"]
-        + (["cover"] if cover_chapter else [])
+        (["cover"] if cover_chapter else [])
         + [item.id for item in chapter_list]
     )
 
