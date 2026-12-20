@@ -178,7 +178,12 @@ def main(
             type="text/css",
         )
 
-        cover_chapter.content = f'<div class="cover">{body}</div>'
+        cover_chapter.content = f"""
+        <div class="cover">
+            <h1>{html.escape(title)}</h1>
+            {body}
+        </div>
+        """
 
         book.add_item(cover_chapter)
 
