@@ -78,11 +78,11 @@ def main(
 
     image_counter = 0
 
-    def make_image_handler(source_file):
+    def make_image_handler(source_file, enabled=True):
         def add_song_image(attrs):
             nonlocal image_counter
 
-            if not images:
+            if not enabled:
                 return ""
 
             image_path = Path(attrs["src"]).expanduser()
@@ -162,7 +162,7 @@ def main(
             body, title, artist = chordpro2html(
                 file.read(),
                 wrap_chords=wrap_chords,
-                image_handler=make_image_handler(cover),
+                image_handler=make_image_handler(cover, enabled=True),
             )
 
         cover_chapter = epub.EpubHtml(
@@ -203,7 +203,7 @@ def main(
             body, title, artist = chordpro2html(
                 file.read(),
                 wrap_chords=wrap_chords,
-                image_handler=make_image_handler(file_name),
+                image_handler=make_image_handler(file_name, enabled=images),
             )
 
         song_title = f"{title} ({artist})"
