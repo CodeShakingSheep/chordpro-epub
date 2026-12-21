@@ -169,6 +169,8 @@ def grid_to_html(grid: str) -> str:
         if not value or value == ".":
             return ""
 
+        value = value.replace("*", "")
+
         arrows = {
             "dn": ("↓", False, False),
             "d":  ("↓", False, False),
