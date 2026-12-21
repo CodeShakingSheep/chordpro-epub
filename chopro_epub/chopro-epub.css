@@ -79,13 +79,6 @@ img {
     width: auto;
 }
 
-/* Beat numbers */
-
-.grid-beats td {
-    font-size: 0.85em;
-    padding-bottom: 0.15em;
-}
-
 /* Chord names */
 
 .grid-chords td {
@@ -172,16 +165,6 @@ img {
     top: 0;
 }
 
-/* Half-beat arrows */
-
-.grid-arrow-half {
-    position: absolute;
-    left: calc(100% - 2px);
-    top: 50%;
-    transform: translate(-50%, -50%);
-    z-index: 2;
-}
-
 /* Ensure the grid doesn't clip half-beat arrows */
 
 .grid-table {
@@ -228,13 +211,28 @@ img {
     max-height: 100px !important;
 }
 
-.grid-beat-group {
+.grid-arrow-group {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     width: 100%;
+    align-items: center;
 }
 
-.grid-beat-part {
-    display: block;
-    text-align: center;
+.grid-arrow-slot {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-width: 0;
+    position: relative;
+}
+
+.grid-arrow {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+    line-height: 1;
+    height: 1em;
+    overflow: visible;
 }

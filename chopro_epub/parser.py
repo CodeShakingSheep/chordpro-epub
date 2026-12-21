@@ -171,23 +171,6 @@ def grid_to_html(grid: str) -> str:
 
         value = value.replace("*", "")
 
-        # Render beat subdivisions evenly across one horizontal line.
-        parts = [part.strip().lower() for part in value.split("~")]
-
-        if (
-            len(parts) == 4
-            and re.fullmatch(r"\d+", parts[0])
-            and parts[1:] == ["e", "&", "a"]
-        ):
-            return (
-                '<span class="grid-beat-group">'
-                + "".join(
-                    f'<span class="grid-beat-part">{html.escape(part)}</span>'
-                    for part in parts
-                )
-                + '</span>'
-            )
-
         arrows = {
             "dn": ("↓", False, False),
             "d":  ("↓", False, False),
@@ -199,13 +182,21 @@ def grid_to_html(grid: str) -> str:
             "ux": ("↑", False, True),
         }
 
-        parts = value.lower().split("~")
+        parts = [
+            part.strip().lower()
+            for part in value.split("~")
+        ]
+
+        # Every beat has exactly four subdivision positions.
+        parts = (parts + ["."] * 4)[:4]
+
         output = []
 
-        for index, part in enumerate(parts):
-            part = part.strip()
-
+        for part in parts:
             if part == ".":
+                output.append(
+                    '<span class="grid-arrow-slot"></span>'
+                )
                 continue
 
             arrow, thick, marker = arrows.get(
@@ -215,28 +206,28 @@ def grid_to_html(grid: str) -> str:
 
             classes = ["grid-arrow"]
 
-            if arrow == "↓":
-                classes.append("grid-arrow-down")
-
-            elif arrow == "↑":
-                classes.append("grid-arrow-up")
-
-            if index > 0:
-                classes.append("grid-arrow-half")
-
             if thick:
                 classes.append("grid-arrow-thick")
 
             if marker:
                 classes.append("grid-arrow-x")
 
+            if arrow == "↓":
+                classes.append("grid-arrow-down")
+            elif arrow == "↑":
+                classes.append("grid-arrow-up")
+
             output.append(
-                f'<span class="{" ".join(classes)}">'
-                f'{arrow}'
+                '<span class="grid-arrow-slot">'
+                f'<span class="{" ".join(classes)}">{arrow}</span>'
                 '</span>'
             )
 
-        return "".join(output)
+        return (
+            '<span class="grid-arrow-group">'
+            + "".join(output)
+            + '</span>'
+        )
 
     def render_cell(value, row_type):
         value = value.strip()
