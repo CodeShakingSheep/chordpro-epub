@@ -131,11 +131,40 @@ img {
 }
 
 .grid-arrow {
+    position: relative;
     display: inline-block;
-    white-space: nowrap;
-    margin: 0 1px;
-    font-size: 1em;
-    font-weight: normal;
+    overflow: visible;
+}
+
+.grid-arrow-x::after {
+    content: "×";
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.65em;
+    font-weight: bold;
+    line-height: 1;
+    pointer-events: none;
+}
+
+.grid-arrow-down.grid-arrow-x::after {
+    bottom: 0;
+}
+
+.grid-arrow-up.grid-arrow-x::after {
+    top: 0;
+}
+
+.grid-arrow-x {
+    position: relative;
+}
+
+.grid-arrow-down .grid-arrow-marker {
+    bottom: 0;
+}
+
+.grid-arrow-up .grid-arrow-marker {
+    top: 0;
 }
 
 /* Half-beat arrows */

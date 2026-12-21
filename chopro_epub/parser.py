@@ -170,12 +170,14 @@ def grid_to_html(grid: str) -> str:
             return ""
 
         arrows = {
-            "dn": ("↓", False),
-            "d": ("↓", False),
-            "u": ("↑", False),
-            "up": ("↑", False),
-            "d+": ("↓", True),
-            "u+": ("↑", True)
+            "dn": ("↓", False, False),
+            "d":  ("↓", False, False),
+            "u":  ("↑", False, False),
+            "up": ("↑", False, False),
+            "d+": ("↓", True, False),
+            "u+": ("↑", True, False),
+            "dx": ("↓", False, True),
+            "ux": ("↑", False, True),
         }
 
         parts = value.lower().split("~")
@@ -187,18 +189,27 @@ def grid_to_html(grid: str) -> str:
             if part == ".":
                 continue
 
-            arrow, thick = arrows.get(
+            arrow, thick, marker = arrows.get(
                 part,
-                (html.escape(part), False)
+                (html.escape(part), False, False)
             )
 
             classes = ["grid-arrow"]
+
+            if arrow == "↓":
+                classes.append("grid-arrow-down")
+
+            elif arrow == "↑":
+                classes.append("grid-arrow-up")
 
             if index > 0:
                 classes.append("grid-arrow-half")
 
             if thick:
                 classes.append("grid-arrow-thick")
+
+            if marker:
+                classes.append("grid-arrow-x")
 
             output.append(
                 f'<span class="{" ".join(classes)}">'
