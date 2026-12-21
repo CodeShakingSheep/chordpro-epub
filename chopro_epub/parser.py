@@ -320,6 +320,14 @@ def chordpro2html(song: str, wrap_chords: bool = True, image_handler=None) -> st
         str: the HTML formatted ChordPro file
     """
     song = expand_chorus_references(song)
+    song = expand_chorus_references(song)
+
+    song = "".join(
+        line
+        for line in song.splitlines(keepends=True)
+        if not line.lstrip().startswith("#")
+    )
+    
     title = "Unknown Title"
     artist = "Unknown Artist"
     output = ""
