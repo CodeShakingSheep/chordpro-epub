@@ -69,47 +69,26 @@ def main(
         "--images/--no-images",
         help="Enable or disable image rendering in the EPUB.",
     ),
+    cover: Optional[Path] = typer.Option(
+        None,
+        "--cover",
+        help="A ChordPro file to use as the EPUB cover page.",
+    ),
 ):
-    """Generate an EPUB songbook from a list of songs."""
-    logging.basicConfig(level=logging.DEBUG if verbose else logging.INFO)
-    song_skeleton = """<h3>{0} ({1})</h3>{2}"""
-    remove_punctuation_map = dict((ord(char), None) for char in r'\/*?:"<>|')
-
-    ### Starting script per say
-    book = epub.EpubBook()
-
-    # Add metadata
-    book.set_identifier(book_id)
-    book.set_title(book_title)
-    logging.debug(f"Book ID: {book_id}")
-    logging.debug(f"Book title: {book_title}")
-
-    if book_author is not None:
-        book.add_author(book_author)
-        logging.debug(f"Book author: {book_author}")
-
-    # Read the list
-    assert song_list.exists() and song_list.is_file(), "Nonexistent list file"
 
     image_counter = 0
-    # Parse chordpro files and fill the epub structure
-    for f in song_list.open():
-        file_name = (song_list.parent / f.strip()).resolve()
-        if not file_name.exists():
-            logging.error(f"Could not open {file_name}, skipping")
-            continue
 
-        logging.debug(f"Parsing {file_name}")
-
+    def make_image_handler(source_file, enabled=True):
         def add_song_image(attrs):
-            if not images:
-                return ""
             nonlocal image_counter
+
+            if not enabled:
+                return ""
 
             image_path = Path(attrs["src"]).expanduser()
 
             if not image_path.is_absolute():
-                image_path = file_name.parent / image_path
+                image_path = source_file.parent / image_path
 
             image_path = image_path.resolve()
 
@@ -139,10 +118,6 @@ def main(
             )
 
             book.add_item(image_item)
-            book.spine = [
-                item for item in book.spine
-                if item != image_item.id
-            ]
 
             image_attrs = [f'src="{epub_image_name}"']
 
@@ -154,11 +129,81 @@ def main(
 
             return f'<img {" ".join(image_attrs)} />'
 
+        return add_song_image
+
+    """Generate an EPUB songbook from a list of songs."""
+    logging.basicConfig(level=logging.DEBUG if verbose else logging.INFO)
+    song_skeleton = """<h3>{0} ({1})</h3>{2}"""
+    remove_punctuation_map = dict((ord(char), None) for char in r'\/*?:"<>|')
+
+    ### Starting script per say
+    book = epub.EpubBook()
+
+    # Add metadata
+    book.set_identifier(book_id)
+    book.set_title(book_title)
+    logging.debug(f"Book ID: {book_id}")
+    logging.debug(f"Book title: {book_title}")
+
+    if book_author is not None:
+        book.add_author(book_author)
+        logging.debug(f"Book author: {book_author}")
+
+    cover_chapter = None
+
+    if cover is not None:
+        assert cover.exists() and cover.is_file(), (
+            f"Cover file {cover} does not exist"
+        )
+
+        logging.debug(f"Parsing cover: {cover}")
+
+        with codecs.open(cover, "r", "utf-8") as file:
+            body, title, artist = chordpro2html(
+                file.read(),
+                wrap_chords=wrap_chords,
+                image_handler=make_image_handler(cover, enabled=True),
+            )
+
+        cover_chapter = epub.EpubHtml(
+            uid="cover",
+            title="Cover",
+            file_name="cover.xhtml",
+            lang="en",
+        )
+
+        cover_chapter.add_link(
+            href="style.css",
+            rel="stylesheet",
+            type="text/css",
+        )
+
+        cover_chapter.content = f"""
+        <div class="cover">
+            <h1>{html.escape(title)}</h1>
+            {body}
+        </div>
+        """
+
+        book.add_item(cover_chapter)
+
+    # Read the list
+    assert song_list.exists() and song_list.is_file(), "Nonexistent list file"
+
+    # Parse chordpro files and fill the epub structure
+    for f in song_list.open():
+        file_name = (song_list.parent / f.strip()).resolve()
+        if not file_name.exists():
+            logging.error(f"Could not open {file_name}, skipping")
+            continue
+
+        logging.debug(f"Parsing {file_name}")
+
         with codecs.open(file_name, "r", "utf-8") as file:
             body, title, artist = chordpro2html(
                 file.read(),
                 wrap_chords=wrap_chords,
-                image_handler=add_song_image,
+                image_handler=make_image_handler(file_name, enabled=images),
             )
 
         song_title = f"{title} ({artist})"
@@ -172,22 +217,25 @@ def main(
         chapter.content = song_skeleton.format(title, artist, body)
         book.add_item(chapter)
 
-    # Setup TOC
-    # Get song chapters only
+    # Song chapters only
     chapter_list = [
         item
         for item in book.get_items()
-        if isinstance(item, epub.EpubHtml) and item.id != "nav"
+        if isinstance(item, epub.EpubHtml)
+        and item.id not in ("nav", "cover")
     ]
 
-    # Create table of contents
+    # TOC: songs only
     book.toc = tuple(
         epub.Link(item.file_name, item.title, item.id)
         for item in chapter_list
     )
 
-    # Create spine
-    book.spine = ["nav"] + [item.id for item in chapter_list]
+    # Spine: cover first, followed by songs
+    book.spine = (
+        (["cover"] if cover_chapter else [])
+        + [item.id for item in chapter_list]
+    )
 
     # Add style with default if none is specified
     if css is not None:
@@ -209,9 +257,6 @@ def main(
     # add navigation files
     book.add_item(epub.EpubNcx())
     book.add_item(epub.EpubNav())
-
-    # create spine
-    book.spine = ["nav"] + chapter_list
 
     logging.info(f"Writing output to {output}")
     epub.write_epub(output, book)
