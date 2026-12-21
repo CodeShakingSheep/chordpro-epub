@@ -495,13 +495,16 @@ def chordpro2html(song: str, wrap_chords: bool = True, image_handler=None) -> st
                 chord_div = div("chord", chord)
 
             text = ""
+            text_div = ""
+
             if line_has_text:
                 if "text" not in item:
                     text = "&nbsp;"
                 else:
                     text = item.text
-                    if text[-1].isspace():
+                    if text and text[-1].isspace():
                         text = text[:-1] + "&nbsp;"
+
                 text_div = div("text", text)
 
             if "chord" in item:
@@ -509,7 +512,7 @@ def chordpro2html(song: str, wrap_chords: bool = True, image_handler=None) -> st
                     line += div("chordbox", chord_div + text_div)
                 else:
                     line += div("chordbox", chord_div)
-            else:
+            elif text_div:
                 line += div("chordbox", text_div)
 
         line += "</div>"  # ...songLine
