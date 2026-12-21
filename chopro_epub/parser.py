@@ -269,6 +269,45 @@ def grid_to_html(grid: str) -> str:
 
     return "\n".join(output)
 
+def expand_chorus_references(song):
+    directive = re.compile(
+        r"\{\s*(start_of_chorus|soc|end_of_chorus|eoc|chorus)"
+        r"(?:\s*:[^}]*)?\s*\}",
+        re.IGNORECASE
+    )
+
+    output = []
+    saved_chorus = None
+    chorus_start = None
+    last_pos = 0
+
+    for match in directive.finditer(song):
+        token = match.group(1).lower()
+
+        output.append(song[last_pos:match.start()])
+
+        if token in ("start_of_chorus", "soc"):
+            chorus_start = match.end()
+            output.append(match.group())
+
+        elif token in ("end_of_chorus", "eoc"):
+            if chorus_start is not None:
+                saved_chorus = song[chorus_start:match.start()].strip("\r\n")
+                chorus_start = None
+
+            output.append(match.group())
+
+        elif token == "chorus":
+            if saved_chorus is not None:
+                output.append(saved_chorus)
+            else:
+                output.append(match.group())
+
+        last_pos = match.end()
+
+    output.append(song[last_pos:])
+
+    return "".join(output)
 
 def chordpro2html(song: str, wrap_chords: bool = True, image_handler=None) -> str:
     """Converts a ChordPro file to HTML
@@ -280,6 +319,7 @@ def chordpro2html(song: str, wrap_chords: bool = True, image_handler=None) -> st
     Returns:
         str: the HTML formatted ChordPro file
     """
+    song = expand_chorus_references(song)
     title = "Unknown Title"
     artist = "Unknown Artist"
     output = ""
