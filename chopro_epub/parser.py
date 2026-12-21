@@ -171,6 +171,23 @@ def grid_to_html(grid: str) -> str:
 
         value = value.replace("*", "")
 
+        # Render beat subdivisions evenly across one horizontal line.
+        parts = [part.strip().lower() for part in value.split("~")]
+
+        if (
+            len(parts) == 4
+            and re.fullmatch(r"\d+", parts[0])
+            and parts[1:] == ["e", "&", "a"]
+        ):
+            return (
+                '<span class="grid-beat-group">'
+                + "".join(
+                    f'<span class="grid-beat-part">{html.escape(part)}</span>'
+                    for part in parts
+                )
+                + '</span>'
+            )
+
         arrows = {
             "dn": ("↓", False, False),
             "d":  ("↓", False, False),

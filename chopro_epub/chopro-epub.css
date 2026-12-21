@@ -227,3 +227,14 @@ img {
 .cover img {
     max-height: 100px !important;
 }
+
+.grid-beat-group {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+}
+
+.grid-beat-part {
+    display: block;
+    text-align: center;
+}
