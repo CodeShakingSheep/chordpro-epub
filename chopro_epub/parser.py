@@ -587,8 +587,17 @@ def chordpro2html(song: str, wrap_chords: bool = True, image_handler=None) -> st
     form_directive = pp.Suppress("{") + cmd + pp.Suppress(":") + arg
     form_directive.setParseAction(handle_form_directive)
 
-    cmd = pp.oneOf("start_of_chorus soc end_of_chorus eoc start_of_tab sot end_of_tab eot")
-    env_directive = pp.Suppress("{") + cmd + pp.Suppress("}")
+    cmd = pp.oneOf(
+        "start_of_chorus soc end_of_chorus eoc "
+        "start_of_tab sot end_of_tab eot"
+    )
+
+    env_directive = (
+        pp.Suppress("{")
+        + cmd
+        + pp.Optional(pp.Suppress(":") + pp.SkipTo("}"))
+        + pp.Suppress("}")
+    )
     env_directive.setParseAction(handle_env_directive)
     image_directive = (
         pp.Suppress("{")
