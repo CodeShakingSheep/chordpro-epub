@@ -79,13 +79,6 @@ img {
     width: auto;
 }
 
-/* Beat numbers */
-
-.grid-beats td {
-    font-size: 0.85em;
-    padding-bottom: 0.15em;
-}
-
 /* Chord names */
 
 .grid-chords td {
@@ -131,21 +124,45 @@ img {
 }
 
 .grid-arrow {
-    display: inline-block;
-    white-space: nowrap;
-    margin: 0 1px;
-    font-size: 1em;
-    font-weight: normal;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+    line-height: 1;
+    height: 1em;
+    overflow: visible;
 }
 
-/* Half-beat arrows */
-
-.grid-arrow-half {
+.grid-arrow-x::after {
+    content: "×";
     position: absolute;
-    left: calc(100% - 2px);
-    top: 50%;
-    transform: translate(-50%, -50%);
-    z-index: 2;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.65em;
+    font-weight: bold;
+    line-height: 1;
+    pointer-events: none;
+}
+
+.grid-arrow-down.grid-arrow-x::after {
+    bottom: 0;
+}
+
+.grid-arrow-up.grid-arrow-x::after {
+    top: 0;
+}
+
+.grid-arrow-x {
+    position: relative;
+}
+
+.grid-arrow-down .grid-arrow-marker {
+    bottom: 0;
+}
+
+.grid-arrow-up .grid-arrow-marker {
+    top: 0;
 }
 
 /* Ensure the grid doesn't clip half-beat arrows */
@@ -192,4 +209,30 @@ img {
 
 .cover img {
     max-height: 100px !important;
+}
+
+.grid-arrow-group {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    align-items: center;
+}
+
+.grid-arrow-slot {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-width: 0;
+    position: relative;
+}
+
+.grid-arrow {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+    line-height: 1;
+    height: 1em;
+    overflow: visible;
 }

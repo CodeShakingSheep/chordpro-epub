@@ -76,6 +76,14 @@ def main(
     ),
 ):
 
+    def normalize_whitespace(text):
+        text = text.replace("\u200b", "").replace("\ufeff", "")
+
+        return "".join(
+            " " if char.isspace() and char not in "\r\n\t" else char
+            for char in text
+        )
+
     image_counter = 0
 
     def make_image_handler(source_file, enabled=True):
@@ -159,8 +167,9 @@ def main(
         logging.debug(f"Parsing cover: {cover}")
 
         with codecs.open(cover, "r", "utf-8") as file:
+            content = normalize_whitespace(file.read())
             body, title, artist = chordpro2html(
-                file.read(),
+                content,
                 wrap_chords=wrap_chords,
                 image_handler=make_image_handler(cover, enabled=True),
             )
@@ -200,8 +209,9 @@ def main(
         logging.debug(f"Parsing {file_name}")
 
         with codecs.open(file_name, "r", "utf-8") as file:
+            content = normalize_whitespace(file.read())
             body, title, artist = chordpro2html(
-                file.read(),
+                content,
                 wrap_chords=wrap_chords,
                 image_handler=make_image_handler(file_name, enabled=images),
             )

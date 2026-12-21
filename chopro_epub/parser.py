@@ -74,16 +74,29 @@ class GridHTMLParser(HTMLParser):
         return "".join(self.output)
 
 
-def render_grid_html(value):
+def render_grid_html(value, transpose=0):
+    # Transpose chord names while preserving surrounding HTML.
+    if transpose:
+        value = re.sub(
+            r'(?<![A-Za-z0-9])([A-G](?:#|b)?'
+            r'(?:m|maj|min|dim|aug|sus|add)?'
+            r'[0-9]*(?:[#b][0-9]+)?'
+            r'(?:/[A-G](?:#|b)?)?)',
+            lambda match: transpose_chord(match.group(1), transpose),
+            value
+        )
+
+    # Convert ChordPro color spans to HTML.
     value = re.sub(
         r'<span\s+color=["\']([^"\']+)["\']\s*>',
         r'<span style="color: \1">',
         value,
         flags=re.IGNORECASE
     )
+
     return value
 
-def grid_to_html(grid: str) -> str:
+def grid_to_html(grid: str, transpose: int = 0) -> str:
     """Convert a ChordPro grid block into beat-aligned HTML."""
 
     shape_match = re.search(
@@ -169,44 +182,65 @@ def grid_to_html(grid: str) -> str:
         if not value or value == ".":
             return ""
 
+        value = value.replace("*", "")
+
         arrows = {
-            "dn": ("↓", False),
-            "d": ("↓", False),
-            "u": ("↑", False),
-            "up": ("↑", False),
-            "d+": ("↓", True),
-            "u+": ("↑", True)
+            "dn": ("↓", False, False),
+            "d":  ("↓", False, False),
+            "u":  ("↑", False, False),
+            "up": ("↑", False, False),
+            "d+": ("↓", True, False),
+            "u+": ("↑", True, False),
+            "dx": ("↓", False, True),
+            "ux": ("↑", False, True),
         }
 
-        parts = value.lower().split("~")
+        parts = [
+            part.strip().lower()
+            for part in value.split("~")
+        ]
+
+        # Every beat has exactly four subdivision positions.
+        parts = (parts + ["."] * 4)[:4]
+
         output = []
 
-        for index, part in enumerate(parts):
-            part = part.strip()
-
+        for part in parts:
             if part == ".":
+                output.append(
+                    '<span class="grid-arrow-slot"></span>'
+                )
                 continue
 
-            arrow, thick = arrows.get(
+            arrow, thick, marker = arrows.get(
                 part,
-                (html.escape(part), False)
+                (html.escape(part), False, False)
             )
 
             classes = ["grid-arrow"]
 
-            if index > 0:
-                classes.append("grid-arrow-half")
-
             if thick:
                 classes.append("grid-arrow-thick")
 
+            if marker:
+                classes.append("grid-arrow-x")
+
+            if arrow == "↓":
+                classes.append("grid-arrow-down")
+            elif arrow == "↑":
+                classes.append("grid-arrow-up")
+
             output.append(
-                f'<span class="{" ".join(classes)}">'
-                f'{arrow}'
+                '<span class="grid-arrow-slot">'
+                f'<span class="{" ".join(classes)}">{arrow}</span>'
                 '</span>'
             )
 
-        return "".join(output)
+        return (
+            '<span class="grid-arrow-group">'
+            + "".join(output)
+            + '</span>'
+        )
 
     def render_cell(value, row_type):
         value = value.strip()
@@ -220,7 +254,7 @@ def grid_to_html(grid: str) -> str:
         if row_type == "strumming":
             return render_strumming(value)
 
-        return f'<span class="grid-chord">{render_grid_html(value)}</span>'
+        return f'<span class="grid-chord">{render_grid_html(value, transpose)}</span>'
 
     output = ['<div class="chordpro-grid">']
     output.append('<table class="grid-table">')
@@ -258,6 +292,95 @@ def grid_to_html(grid: str) -> str:
 
     return "\n".join(output)
 
+def expand_chorus_references(song):
+    directive = re.compile(
+        r"\{\s*(start_of_chorus|soc|end_of_chorus|eoc|chorus)"
+        r"(?:\s*:[^}]*)?\s*\}",
+        re.IGNORECASE
+    )
+
+    output = []
+    saved_chorus = None
+    chorus_start = None
+    last_pos = 0
+
+    for match in directive.finditer(song):
+        token = match.group(1).lower()
+
+        output.append(song[last_pos:match.start()])
+
+        if token in ("start_of_chorus", "soc"):
+            chorus_start = match.end()
+            output.append(match.group())
+
+        elif token in ("end_of_chorus", "eoc"):
+            if chorus_start is not None:
+                saved_chorus = song[chorus_start:match.start()].strip("\r\n")
+                chorus_start = None
+
+            output.append(match.group())
+
+        elif token == "chorus":
+            if saved_chorus is not None:
+                output.append(saved_chorus)
+            else:
+                output.append(match.group())
+
+        last_pos = match.end()
+
+    output.append(song[last_pos:])
+
+    return "".join(output)
+
+def transpose_chord(chord, semitones):
+    """Transpose a chord name by a number of semitones."""
+
+    if not semitones or chord.upper() in ("N.C.", "NC"):
+        return chord
+
+    notes = {
+        "C": 0, "C#": 1, "Db": 1,
+        "D": 2, "D#": 3, "Eb": 3,
+        "E": 4, "F": 5, "F#": 6,
+        "Gb": 6, "G": 7, "G#": 8,
+        "Ab": 8, "A": 9, "A#": 10,
+        "Bb": 10, "B": 11,
+    }
+
+    sharp_names = [
+        "C", "C#", "D", "D#", "E", "F",
+        "F#", "G", "G#", "A", "A#", "B"
+    ]
+
+    def transpose_note(note):
+        match = re.fullmatch(r"([A-G](?:#|b)?)", note)
+
+        if not match or note not in notes:
+            return note
+
+        return sharp_names[(notes[note] + semitones) % 12]
+
+    # Handle slash chords, e.g. C/E or Dm/F#.
+    parts = chord.split("/")
+
+    match = re.match(r"^([A-G](?:#|b)?)(.*)$", parts[0])
+
+    if not match:
+        return chord
+
+    root, suffix = match.groups()
+    new_root = transpose_note(root)
+
+    if len(parts) > 1:
+        bass_match = re.match(r"^([A-G](?:#|b)?)(.*)$", parts[1])
+
+        if bass_match:
+            bass_root, bass_suffix = bass_match.groups()
+            parts[1] = transpose_note(bass_root) + bass_suffix
+
+    parts[0] = new_root + suffix
+
+    return "/".join(parts)
 
 def chordpro2html(song: str, wrap_chords: bool = True, image_handler=None) -> str:
     """Converts a ChordPro file to HTML
@@ -269,6 +392,30 @@ def chordpro2html(song: str, wrap_chords: bool = True, image_handler=None) -> st
     Returns:
         str: the HTML formatted ChordPro file
     """
+    song = expand_chorus_references(song)
+
+    transpose_match = re.search(
+        r"\{\s*transpose\s*:\s*([+-]?\d+)\s*\}",
+        song,
+        re.IGNORECASE
+    )
+
+    transpose = int(transpose_match.group(1)) if transpose_match else 0
+
+    # Remove transpose directives so they are not parsed as song text.
+    song = re.sub(
+        r"\{\s*transpose\s*:\s*[+-]?\d+\s*\}",
+        "",
+        song,
+        flags=re.IGNORECASE
+    )
+
+    song = "".join(
+        line
+        for line in song.splitlines(keepends=True)
+        if not line.lstrip().startswith("#")
+    )
+    
     title = "Unknown Title"
     artist = "Unknown Artist"
     output = ""
@@ -337,17 +484,27 @@ def chordpro2html(song: str, wrap_chords: bool = True, image_handler=None) -> st
                 continue
 
             if "chord" in item:
-                chord = item.chord if wrap_chords else item.chord[1:-1]
+                chord_name = item.chord[1:-1]
+                chord_name = transpose_chord(chord_name, transpose)
+
+                chord = (
+                    f"[{chord_name}]"
+                    if wrap_chords
+                    else chord_name
+                )
                 chord_div = div("chord", chord)
 
             text = ""
+            text_div = ""
+
             if line_has_text:
                 if "text" not in item:
                     text = "&nbsp;"
                 else:
                     text = item.text
-                    if text[-1].isspace():
+                    if text and text[-1].isspace():
                         text = text[:-1] + "&nbsp;"
+
                 text_div = div("text", text)
 
             if "chord" in item:
@@ -355,7 +512,7 @@ def chordpro2html(song: str, wrap_chords: bool = True, image_handler=None) -> st
                     line += div("chordbox", chord_div + text_div)
                 else:
                     line += div("chordbox", chord_div)
-            else:
+            elif text_div:
                 line += div("chordbox", text_div)
 
         line += "</div>"  # ...songLine
@@ -410,7 +567,7 @@ def chordpro2html(song: str, wrap_chords: bool = True, image_handler=None) -> st
             logging.info(f"Unhandled meta directive: {t.dump()}")
 
     def handle_grid(t):
-        return grid_to_html(t[0])
+        return grid_to_html(t[0], transpose=transpose)
 
     # pyparsing grammar definition: directives
     pp.ParserElement.setDefaultWhitespaceChars("")
@@ -430,8 +587,17 @@ def chordpro2html(song: str, wrap_chords: bool = True, image_handler=None) -> st
     form_directive = pp.Suppress("{") + cmd + pp.Suppress(":") + arg
     form_directive.setParseAction(handle_form_directive)
 
-    cmd = pp.oneOf("start_of_chorus soc end_of_chorus eoc start_of_tab sot end_of_tab eot")
-    env_directive = pp.Suppress("{") + cmd + pp.Suppress("}")
+    cmd = pp.oneOf(
+        "start_of_chorus soc end_of_chorus eoc "
+        "start_of_tab sot end_of_tab eot"
+    )
+
+    env_directive = (
+        pp.Suppress("{")
+        + cmd
+        + pp.Optional(pp.Suppress(":") + pp.SkipTo("}"))
+        + pp.Suppress("}")
+    )
     env_directive.setParseAction(handle_env_directive)
     image_directive = (
         pp.Suppress("{")
